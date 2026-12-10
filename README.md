@@ -54,6 +54,14 @@ Once installed, configure the plugin as follows:
 3. Ensure the **DataCurso AI Provider** plugin is active and licensed.  
 4. Students can start rating activities; teachers and admins can generate AI-based analyses using the “Generate AI Analysis” button.  
 
+## AI request limit
+
+The three AI analysis buttons (activity comments, course and global) go through the **DataCurso AI Provider**, which limits how many requests each user can send. The limit is **on by default: 10 requests per user per hour**, shared by the three buttons (each click is one request, whichever button it is). Nothing has to be configured for it to apply, and the plugin never fails because the limit was not set.
+
+- When a user goes over the limit, the analysis box shows a red message with the time at which they can try again, and the AI service is not contacted.
+- An administrator can change the value, or turn the limit off on purpose, in the provider settings page of this plugin (**Site administration → Reports → General report Datacurso AI**, or `/ai/provider/datacurso/admin/plugin_settings.php?component=local_datacurso_ratings`).
+- The report pages show a short note under each button telling users that the buttons share one quota.
+
 ## Example Use
 
 After collecting student ratings, educators can click **“Generate AI Analysis”** to obtain:
