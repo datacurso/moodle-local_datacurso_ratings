@@ -2,6 +2,11 @@
 
 All notable changes to this plugin will be documented in this file.
 
+## [Unreleased]
+
+### Changed
+- AI request limit: the three AI analysis buttons (activity comments, course and global) share one request quota per user, which the Datacurso AI Provider enforces and which is on by default with a documented value of 10 requests per user per hour. An unconfigured site is not refused: the default applies and an administrator can change it or turn it off. A short note under each button says that the buttons share one quota, translated in the seven language packs, and the README documents the default. New tests check that, over the limit, each of the three functions fails with the provider message and its retry time without contacting the AI service
+
 ## [1.1.3] - 2026-11-11
 
 **Compatibility note:** This version is compatible only with **Moodle 4.5**.

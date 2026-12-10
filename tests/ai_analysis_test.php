@@ -576,4 +576,80 @@ final class ai_analysis_test extends \externallib_advanced_testcase {
             'dislike count must be 0 when there are no ratings.'
         );
     }
+
+    // Request limit of the provider: one quota shared by the three analyses.
+
+    /**
+     * The three analyses share one request quota per user, and a refusal carries the retry time.
+     *
+     * The mock client counts the request in the provider limiter before it answers, in the same
+     * order as the real client, so a refused request never reaches the AI service.
+     */
+    public function test_three_analyses_share_one_quota_and_the_refusal_names_the_retry_time(): void {
+        global $DB;
+        $this->resetAfterTest(true);
+
+        if (!\aiprovider_datacurso\local\request_limiter::is_supported('local_datacurso_ratings')) {
+            $this->markTestSkipped('The installed provider does not limit local_datacurso_ratings.');
+        }
+
+        $course = $this->getDataGenerator()->create_course();
+        $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
+        $this->setAdminUser();
+
+        set_config('ratelimit_local_datacurso_ratings_requests_enable', 1, 'aiprovider_datacurso');
+        set_config('ratelimit_local_datacurso_ratings_requests_limit', 2, 'aiprovider_datacurso');
+        set_config(
+            'ratelimit_local_datacurso_ratings_requests_window',
+            json_encode(['value' => 1, 'unit' => 'hours']),
+            'aiprovider_datacurso'
+        );
+
+        $sent = [];
+        $mock = $this->createMock(ai_services_api::class);
+        $mock->method('request')->willReturnCallback(function (string $method, string $path) use (&$sent) {
+            global $USER;
+            $resetat = \aiprovider_datacurso\local\request_limiter::consume_for_path($path, (int) $USER->id);
+            if ($resetat > 0) {
+                throw new \moodle_exception('error_ratelimit_exceeded', 'aiprovider_datacurso', '', userdate(
+                    $resetat,
+                    get_string('strftimedatetime', 'langconfig')
+                ));
+            }
+            $sent[] = $path;
+            return ['reply' => 'ok', 'analysis' => 'ok'];
+        });
+        testable_get_ai_analysis_comments::$mockclient = $mock;
+        testable_get_ai_analysis_course::$mockclient = $mock;
+        testable_get_ai_analysis_global::$mockclient = $mock;
+
+        // Two requests, through two different buttons, use the whole quota.
+        testable_get_ai_analysis_comments::execute($page->cmid);
+        testable_get_ai_analysis_course::execute($course->id);
+        $this->assertCount(2, $sent);
+
+        $windowstart = (int) $DB->get_field(
+            'aiprovider_datacurso_reqlimit',
+            'windowstart',
+            ['userid' => get_admin()->id, 'service' => 'local_datacurso_ratings']
+        );
+        $retry = userdate($windowstart + HOURSECS, get_string('strftimedatetime', 'langconfig'));
+
+        // The third button finds the quota empty and, so does any of the three from now on.
+        $calls = [
+            'global' => static fn() => testable_get_ai_analysis_global::execute(),
+            'comments' => static fn() => testable_get_ai_analysis_comments::execute($page->cmid),
+            'course' => static fn() => testable_get_ai_analysis_course::execute($course->id),
+        ];
+        foreach ($calls as $label => $call) {
+            try {
+                $call();
+                $this->fail("The {$label} analysis must be refused once the shared quota is used.");
+            } catch (\moodle_exception $e) {
+                $this->assertSame('error_ratelimit_exceeded', $e->errorcode, $label);
+                $this->assertStringContainsString($retry, $e->getMessage(), "The {$label} refusal names the retry time.");
+            }
+        }
+        $this->assertCount(2, $sent, 'A refused request never reaches the AI service.');
+    }
 }

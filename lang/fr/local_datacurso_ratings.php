@@ -30,6 +30,7 @@ $string['activities'] = 'Activités';
 $string['activity'] = 'Activité';
 $string['activityratingsreport'] = 'Rapport des évaluations d\'activités/ressources';
 $string['addfeedback'] = 'Nouveau commentaire ou réponse prédéfinie';
+$string['aianalysisquotanote'] = 'Les boutons d\'analyse par IA d\'une activité, d\'un cours et de tout le site partagent un seul quota de requêtes par utilisateur : chaque clic utilise une requête. Lorsque le quota est épuisé, le message indique l\'heure à laquelle vous pourrez réessayer.';
 $string['allcategories'] = 'Toutes les catégories';
 $string['allcourses'] = 'Tous les cours';
 $string['analysisresult'] = 'Résultat de l\'analyse IA';

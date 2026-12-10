@@ -30,6 +30,7 @@ $string['activities'] = 'Actividades';
 $string['activity'] = 'Actividad';
 $string['activityratingsreport'] = 'Informe de valoraciones de actividades/recursos';
 $string['addfeedback'] = 'Nuevo comentario o respuesta predefinida';
+$string['aianalysisquotanote'] = 'Los botones de análisis con IA de una actividad, un curso y todo el sitio comparten una sola cuota de solicitudes por usuario: cada clic usa una solicitud. Cuando se agota, el mensaje indica la hora en que puedes volver a intentarlo.';
 $string['allcategories'] = 'Todas las categorías';
 $string['allcourses'] = 'Todos los cursos';
 $string['analysisresult'] = 'Resultado del análisis de IA';
