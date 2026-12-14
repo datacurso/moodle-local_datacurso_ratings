@@ -22,6 +22,7 @@ use core_external\external_value;
 use core_external\external_single_structure;
 use core_external\external_api;
 use context_module;
+use local_datacurso_ratings\local\comment_masker;
 use aiprovider_datacurso\httpclient\ai_services_api;
 
 /**
@@ -67,10 +68,17 @@ class get_ai_analysis_comments extends external_api {
         // Get course.
         $course = $DB->get_record('course', ['id' => $cm->course], '*', MUST_EXIST);
 
-        // Collect comments.
-        $records = $DB->get_records('local_datacurso_ratings', [
-            'cmid' => $params['cmid'],
-        ], 'timecreated DESC', 'id, feedback, rating');
+        // Collect comments. The author is read only to hide their identity inside the text: the
+        // payload carries the vote and the masked text, never who wrote it.
+        $records = $DB->get_records_sql(
+            "SELECT r.id, r.feedback, r.rating, u.firstname, u.lastname, u.middlename, u.alternatename,
+                    u.email, u.username, u.idnumber
+               FROM {local_datacurso_ratings} r
+          LEFT JOIN {user} u ON u.id = r.userid
+              WHERE r.cmid = :cmid
+           ORDER BY r.timecreated DESC",
+            ['cmid' => $params['cmid']]
+        );
 
         $comments = [];
         $likes = 0;
@@ -82,7 +90,7 @@ class get_ai_analysis_comments extends external_api {
             }
             $comments[] = [
                 'rating' => $islike,
-                'feedback' => $r->feedback,
+                'feedback' => comment_masker::mask((string)$r->feedback, $r),
             ];
         }
 

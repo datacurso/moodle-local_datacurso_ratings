@@ -220,6 +220,102 @@ final class ai_analysis_test extends \externallib_advanced_testcase {
     }
 
     /**
+     * The comments analysis must not send the author: no user id, name, email or username travels with a
+     * comment, the body carries only the documented keys, and every comment only a vote and a text.
+     *
+     * Answers MindFree LOCAL_DATACURSO_RATINGS-PRIV-001: the service cannot link a comment to a person.
+     */
+    public function test_comments_analysis_payload_does_not_carry_the_author(): void {
+        global $DB;
+        $this->resetAfterTest(true);
+
+        $course  = $this->getDataGenerator()->create_course();
+        $page    = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
+        $context = \context_module::instance($page->cmid);
+        $user = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($user->id, $course->id, 'student');
+        $this->setUser($user);
+        $roleid = $this->assignUserCapability('local/datacurso_ratings:viewcoursereport', $context->id);
+        $this->assignUserCapability('local/datacurso_ratings:generateanalysisactivity', $context->id, $roleid);
+
+        $rater = $this->getDataGenerator()->create_user([
+            'firstname' => 'Zuleima', 'lastname' => 'Quintanilla',
+            'email' => 'zuleima.q@example.org', 'username' => 'zquintanilla', 'idnumber' => 'ID-778899',
+        ]);
+        $DB->insert_record('local_datacurso_ratings', [
+            'userid' => $rater->id, 'cmid' => $page->cmid, 'courseid' => $course->id, 'categoryid' => 0,
+            'rating' => 1, 'feedback' => 'Clear explanations', 'timecreated' => time(), 'timemodified' => time(),
+        ]);
+
+        $capturedbody = null;
+        $mock = $this->createMock(ai_services_api::class);
+        $mock->method('request')->willReturnCallback(function ($method, $path, $body) use (&$capturedbody) {
+            $capturedbody = $body;
+            return ['reply' => 'analysis'];
+        });
+        testable_get_ai_analysis_comments::$mockclient = $mock;
+
+        testable_get_ai_analysis_comments::execute($page->cmid);
+
+        $this->assertEqualsCanonicalizing(
+            ['course', 'activity', 'activity_type', 'approvalpercent', 'comments'],
+            array_keys($capturedbody)
+        );
+        $this->assertCount(1, $capturedbody['comments']);
+        $this->assertEqualsCanonicalizing(['rating', 'feedback'], array_keys($capturedbody['comments'][0]));
+        $this->assertSame('Clear explanations', $capturedbody['comments'][0]['feedback']);
+
+        $json = json_encode($capturedbody);
+        foreach (['Zuleima', 'Quintanilla', 'zuleima.q@example.org', 'zquintanilla', 'ID-778899', 'userid'] as $secret) {
+            $this->assertStringNotContainsString($secret, $json);
+        }
+        $this->assertStringNotContainsString('"' . $rater->id . '"', $json);
+    }
+
+    /**
+     * A name or email written inside the comment is replaced before the text is sent, while the stored
+     * comment is untouched.
+     */
+    public function test_comments_analysis_masks_the_author_inside_the_text(): void {
+        global $DB;
+        $this->resetAfterTest(true);
+
+        $course  = $this->getDataGenerator()->create_course();
+        $page    = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
+        $context = \context_module::instance($page->cmid);
+        $user = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($user->id, $course->id, 'student');
+        $this->setUser($user);
+        $roleid = $this->assignUserCapability('local/datacurso_ratings:viewcoursereport', $context->id);
+        $this->assignUserCapability('local/datacurso_ratings:generateanalysisactivity', $context->id, $roleid);
+
+        $rater = $this->getDataGenerator()->create_user([
+            'firstname' => 'María', 'lastname' => 'Gómez', 'email' => 'maria.gomez@example.org',
+        ]);
+        $original = 'Soy María Gómez de 9B, escribime a maria.gomez@example.org o a otro@example.com';
+        $DB->insert_record('local_datacurso_ratings', [
+            'userid' => $rater->id, 'cmid' => $page->cmid, 'courseid' => $course->id, 'categoryid' => 0,
+            'rating' => 0, 'feedback' => $original, 'timecreated' => time(), 'timemodified' => time(),
+        ]);
+
+        $capturedbody = null;
+        $mock = $this->createMock(ai_services_api::class);
+        $mock->method('request')->willReturnCallback(function ($method, $path, $body) use (&$capturedbody) {
+            $capturedbody = $body;
+            return ['reply' => 'analysis'];
+        });
+        testable_get_ai_analysis_comments::$mockclient = $mock;
+
+        testable_get_ai_analysis_comments::execute($page->cmid);
+
+        $this->assertSame(
+            'Soy [STUDENT_NAME] de 9B, escribime a [STUDENT_EMAIL] o a [EMAIL]',
+            $capturedbody['comments'][0]['feedback']
+        );
+        $this->assertSame($original, $DB->get_field('local_datacurso_ratings', 'feedback', ['userid' => $rater->id]));
+    }
+
+    /**
      * Verify that a non-integer approval ratio is rounded to a whole number,
      * because the AI service rejects decimal percentages with HTTP 422.
      *
