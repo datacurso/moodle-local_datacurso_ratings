@@ -143,7 +143,11 @@ final class privacy_provider_test extends \core_privacy\tests\provider_testcase 
         $this->assertSame('datacurso_ai', $externals[0]->get_name());
         $this->assertSame('privacy:metadata:datacurso_ai', $externals[0]->get_summary());
         $fields = $externals[0]->get_privacy_fields();
-        foreach (['feedback', 'course', 'activity', 'activity_type', 'approvalpercent', 'userid'] as $field) {
+        $declared = [
+            'feedback', 'rating', 'course', 'activity', 'activity_type', 'approvalpercent', 'totals', 'userid',
+            'site_id', 'site_url', 'lang',
+        ];
+        foreach ($declared as $field) {
             $this->assertArrayHasKey($field, $fields);
             $this->assertSame('privacy:metadata:datacurso_ai:' . $field, $fields[$field]);
         }
