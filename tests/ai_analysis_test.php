@@ -631,7 +631,11 @@ final class ai_analysis_test extends \externallib_advanced_testcase {
             'limit reached' => [
                 new \aiprovider_datacurso\local\request_limit_exceeded($resetat),
                 'error_ratelimit_exceeded',
-                get_string('error_ratelimit_exceeded', 'aiprovider_datacurso', userdate($resetat, get_string('strftimedatetime', 'langconfig'))),
+                get_string(
+                    'error_ratelimit_exceeded',
+                    'aiprovider_datacurso',
+                    userdate($resetat, get_string('strftimedatetime', 'langconfig'))
+                ),
             ],
             'request in progress' => [
                 new \aiprovider_datacurso\local\request_in_progress($resetat),
