@@ -50,76 +50,50 @@ final class update_recommendations_cache_test extends \externallib_advanced_test
     }
 
     /**
-     * Verify that the task recalculates recommendations for every active user
-     * and stores an entry in the cache for each one.
+     * The task must not write any per-user entry: recommendations are computed on demand for whoever asks.
      *
-     * Spec: MDL-INT-014 step 1.
+     * Answers the undeclared per-user cache found in the privacy study.
      */
-    public function test_task_rebuilds_cache_for_all_active_users(): void {
-        global $DB;
+    public function test_task_writes_no_per_user_entries(): void {
         $this->resetAfterTest(true);
 
-        // Create active users in addition to the default admin.
         $user1 = $this->getDataGenerator()->create_user(['deleted' => 0, 'suspended' => 0, 'confirmed' => 1]);
         $user2 = $this->getDataGenerator()->create_user(['deleted' => 0, 'suspended' => 0, 'confirmed' => 1]);
-
-        // Ensure cache is empty before execution.
         $cache = \cache::make('local_datacurso_ratings', 'recommendations');
         $cache->purge();
 
-        // Execute the task. It reports progress via mtrace, so declare the expected output
-        // to avoid a risky-test warning.
         $this->expectOutputRegex('/Finished updating cache/');
-        $task = new \local_datacurso_ratings\task\update_recommendations_cache();
-        $task->execute();
+        (new \local_datacurso_ratings\task\update_recommendations_cache())->execute();
 
-        // Retrieve all active users the way the task does.
-        $activeusers = $DB->get_records_select('user', "deleted = 0 AND suspended = 0 AND confirmed = 1");
-
-        foreach ($activeusers as $user) {
-            $cachekey = "user_{$user->id}";
-            $cached   = $cache->get($cachekey);
-            $this->assertNotFalse(
-                $cached,
-                "Cache entry must exist for active user ID {$user->id} after task execution."
-            );
-        }
+        $this->assertFalse($cache->get("user_{$user1->id}"));
+        $this->assertFalse($cache->get("user_{$user2->id}"));
+        $this->assertFalse($cache->get('user_2'), 'The admin user has no per-user entry either.');
     }
 
     /**
-     * Verify that each user receives at most the maximum configured number of recommendations (50).
-     *
-     * Spec: MDL-INT-014 step 2.
+     * Entries per user written by earlier versions are removed by the next run, and the shared course
+     * dataset is refreshed.
      */
-    public function test_each_user_receives_at_most_maximum_recommendations(): void {
-        global $DB;
+    public function test_task_removes_stale_per_user_entries_and_shared_dataset(): void {
         $this->resetAfterTest(true);
 
-        $user  = $this->getDataGenerator()->create_user(['deleted' => 0, 'suspended' => 0, 'confirmed' => 1]);
+        $user = $this->getDataGenerator()->create_user(['deleted' => 0, 'suspended' => 0, 'confirmed' => 1]);
         $cache = \cache::make('local_datacurso_ratings', 'recommendations');
-        $cache->purge();
+        $cache->set("user_{$user->id}", [['courseid' => 1]]);
+        $cache->set('courses_dataset', ['stale']);
 
         $this->expectOutputRegex('/Finished updating cache/');
-        $task = new \local_datacurso_ratings\task\update_recommendations_cache();
-        $task->execute();
+        (new \local_datacurso_ratings\task\update_recommendations_cache())->execute();
 
-        $cachekey = "user_{$user->id}";
-        $cached   = $cache->get($cachekey);
-
-        // Cached value must be an array (possibly empty, but never more than 50 items).
-        $this->assertIsArray($cached, 'Cached recommendations must be an array.');
-        $this->assertLessThanOrEqual(
-            50,
-            count($cached),
-            'Each user must receive at most 50 recommendations (the task-configured maximum).'
-        );
+        $this->assertFalse($cache->get("user_{$user->id}"));
+        $this->assertFalse($cache->get('courses_dataset'));
     }
 
     /**
-     * The task must cache exactly what the service returns for each user; it only
-     * precomputes the global ratio once instead of per user, without altering results.
+     * The service still returns recommendations on demand, with at most the requested number, even
+     * though nothing was cached for the user.
      */
-    public function test_cached_recommendations_match_direct_service_call(): void {
+    public function test_recommendations_are_computed_on_demand(): void {
         global $DB;
         $this->resetAfterTest(true);
 
@@ -127,8 +101,6 @@ final class update_recommendations_cache_test extends \externallib_advanced_test
         $category = $gen->create_category();
         $user     = $gen->create_user(['deleted' => 0, 'suspended' => 0, 'confirmed' => 1]);
 
-        // Ratings from other users so the global ratio passes the 80% threshold and
-        // an unenrolled course becomes a recommendation.
         $ratedcourse = $gen->create_course(['category' => $category->id, 'visible' => 1]);
         for ($i = 0; $i < 5; $i++) {
             $rater = $gen->create_user();
@@ -150,38 +122,11 @@ final class update_recommendations_cache_test extends \externallib_advanced_test
         $cache->purge();
 
         $this->expectOutputRegex('/Finished updating cache/');
-        $task = new \local_datacurso_ratings\task\update_recommendations_cache();
-        $task->execute();
-
-        $cached = $cache->get("user_{$user->id}");
-        $this->assertNotEmpty($cached);
+        (new \local_datacurso_ratings\task\update_recommendations_cache())->execute();
 
         $direct = \local_datacurso_ratings\recommendations\service::get_recommendations_for_user($user->id, 50);
-        $this->assertSame($direct, $cached);
-    }
-
-    /**
-     * Deleted, suspended and unconfirmed users are skipped by the task.
-     */
-    public function test_inactive_users_are_not_cached(): void {
-        global $DB;
-        $this->resetAfterTest(true);
-
-        $gen       = $this->getDataGenerator();
-        $active    = $gen->create_user(['deleted' => 0, 'suspended' => 0, 'confirmed' => 1]);
-        $suspended = $gen->create_user(['suspended' => 1]);
-        $deleted   = $gen->create_user();
-        $DB->set_field('user', 'deleted', 1, ['id' => $deleted->id]);
-
-        $cache = \cache::make('local_datacurso_ratings', 'recommendations');
-        $cache->purge();
-
-        $this->expectOutputRegex('/Finished updating cache/');
-        $task = new \local_datacurso_ratings\task\update_recommendations_cache();
-        $task->execute();
-
-        $this->assertNotFalse($cache->get("user_{$active->id}"));
-        $this->assertFalse($cache->get("user_{$suspended->id}"));
-        $this->assertFalse($cache->get("user_{$deleted->id}"));
+        $this->assertNotEmpty($direct);
+        $this->assertLessThanOrEqual(50, count($direct));
+        $this->assertFalse($cache->get("user_{$user->id}"));
     }
 }

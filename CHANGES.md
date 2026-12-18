@@ -2,6 +2,13 @@
 
 All notable changes to this plugin will be documented in this file.
 
+## [Unreleased]
+
+### Changed
+- Privacy declaration completed: vote, totals, site code, site address, language and the pseudonymous requester code sent with the AI analyses, and a statement that comments travel without their author.
+- The AI analysis of comments replaces the author's name, email address, username and ID number, and any other email address, written inside a comment before it is sent. The rating form now tells students this.
+- The scheduled recommendations task no longer writes a recommendations entry per user (nothing read it); it only refreshes the shared course dataset and removes entries left by earlier versions.
+
 ## [1.1.3] - 2026-11-11
 
 **Compatibility note:** This version is compatible only with **Moodle 4.5**.

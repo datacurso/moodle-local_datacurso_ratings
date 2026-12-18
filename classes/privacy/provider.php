@@ -64,11 +64,16 @@ class provider implements
             'datacurso_ai',
             [
                 'feedback'        => 'privacy:metadata:datacurso_ai:feedback',
+                'rating'          => 'privacy:metadata:datacurso_ai:rating',
                 'course'          => 'privacy:metadata:datacurso_ai:course',
                 'activity'        => 'privacy:metadata:datacurso_ai:activity',
                 'activity_type'   => 'privacy:metadata:datacurso_ai:activity_type',
                 'approvalpercent' => 'privacy:metadata:datacurso_ai:approvalpercent',
+                'totals'          => 'privacy:metadata:datacurso_ai:totals',
                 'userid'          => 'privacy:metadata:datacurso_ai:userid',
+                'site_id'         => 'privacy:metadata:datacurso_ai:site_id',
+                'site_url'        => 'privacy:metadata:datacurso_ai:site_url',
+                'lang'            => 'privacy:metadata:datacurso_ai:lang',
             ],
             'privacy:metadata:datacurso_ai'
         );
