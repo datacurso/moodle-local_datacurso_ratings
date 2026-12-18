@@ -30,6 +30,7 @@ $string['activities'] = 'Aktivitas';
 $string['activity'] = 'Aktivitas';
 $string['activityratingsreport'] = 'Laporan penilaian aktivitas/sumber daya';
 $string['addfeedback'] = 'Komentar baru atau tanggapan yang telah ditentukan';
+$string['aianalysisquotanote'] = 'Tombol analisis AI untuk aktivitas, kursus, dan seluruh situs berbagi satu kuota permintaan per pengguna: setiap klik menggunakan satu permintaan. Jika kuota habis, pesan menampilkan waktu Anda dapat mencoba lagi.';
 $string['allcategories'] = 'Semua kategori';
 $string['allcourses'] = 'Semua kursus';
 $string['analysisresult'] = 'Hasil analisis AI';

@@ -30,6 +30,7 @@ $string['activities'] = 'Activities';
 $string['activity'] = 'Activity';
 $string['activityratingsreport'] = 'Activity/Resource Ratings Report';
 $string['addfeedback'] = 'New predefined feedback or response';
+$string['aianalysisquotanote'] = 'The AI analysis buttons for an activity, a course and the whole site share one request quota per user: each click uses one request. When the quota runs out, the message shows the time you can try again.';
 $string['allcategories'] = 'All categories';
 $string['allcourses'] = 'All Courses';
 $string['analysisresult'] = 'AI analysis result';

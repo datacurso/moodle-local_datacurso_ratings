@@ -5,6 +5,8 @@ All notable changes to this plugin will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+- The AI analysis buttons show the message of the provider when the user already has a request in progress (`error_request_in_progress`), as they do for the request limit. The limit is counted by the Datacurso services, not by Moodle, and the test of the three buttons now checks the refusals of the services (`tests/ai_analysis_test.php`)
+- AI request limit: the three AI analysis buttons (activity comments, course and global) share one request quota per user, which the Datacurso AI Provider enforces and which is on by default with a documented value of 10 requests per user per hour. An unconfigured site is not refused: the default applies and an administrator can change it or turn it off. A short note under each button says that the buttons share one quota, translated in the seven language packs, and the README documents the default. New tests check that, over the limit, each of the three functions fails with the provider message and its retry time without contacting the AI service
 - Privacy declaration completed: vote, totals, site code, site address, language and the pseudonymous requester code sent with the AI analyses, and a statement that comments travel without their author.
 - The AI analysis of comments replaces the author's name, email address, username and ID number, and any other email address, written inside a comment before it is sent. The rating form now tells students this.
 - The scheduled recommendations task no longer writes a recommendations entry per user (nothing read it); it only refreshes the shared course dataset and removes entries left by earlier versions.

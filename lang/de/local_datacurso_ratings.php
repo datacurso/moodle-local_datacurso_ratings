@@ -30,6 +30,7 @@ $string['activities'] = 'Aktivitäten';
 $string['activity'] = 'Aktivität';
 $string['activityratingsreport'] = 'Bewertungsbericht für Aktivitäten/Ressourcen';
 $string['addfeedback'] = 'Neuer Kommentar oder vordefinierte Antwort';
+$string['aianalysisquotanote'] = 'Die KI-Analyse-Schaltflächen für eine Aktivität, einen Kurs und die gesamte Website teilen sich ein Anfragekontingent pro Nutzer: Jeder Klick verbraucht eine Anfrage. Ist das Kontingent aufgebraucht, nennt die Meldung die Uhrzeit des nächsten möglichen Versuchs.';
 $string['allcategories'] = 'Alle Kategorien';
 $string['allcourses'] = 'Alle Kurse';
 $string['analysisresult'] = 'KI-Analyseergebnis';

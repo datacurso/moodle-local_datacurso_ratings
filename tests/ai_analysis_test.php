@@ -672,4 +672,72 @@ final class ai_analysis_test extends \externallib_advanced_testcase {
             'dislike count must be 0 when there are no ratings.'
         );
     }
+
+    // Refusals of the services: the request limit is counted by the services, in one quota shared by the three analyses.
+
+    /**
+     * Every analysis lets the refusal of the service reach the page with its own error code and message, so the page shows
+     * the provider message (the retry time, or "wait for your request in progress") and never a generic error.
+     *
+     * @dataProvider refusals_provider
+     * @param \Throwable $refusal What the client raises.
+     * @param string $errorcode Error code the page receives.
+     * @param string $expectedmessage Message the page shows.
+     */
+    public function test_each_analysis_shows_the_refusal_of_the_service(
+        \Throwable $refusal,
+        string $errorcode,
+        string $expectedmessage
+    ): void {
+        $this->resetAfterTest(true);
+        $course = $this->getDataGenerator()->create_course();
+        $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
+        $this->setAdminUser();
+
+        $mock = $this->createMock(ai_services_api::class);
+        $mock->method('request')->willThrowException($refusal);
+        testable_get_ai_analysis_comments::$mockclient = $mock;
+        testable_get_ai_analysis_course::$mockclient = $mock;
+        testable_get_ai_analysis_global::$mockclient = $mock;
+
+        $calls = [
+            'global' => static fn() => testable_get_ai_analysis_global::execute(),
+            'comments' => static fn() => testable_get_ai_analysis_comments::execute($page->cmid),
+            'course' => static fn() => testable_get_ai_analysis_course::execute($course->id),
+        ];
+        foreach ($calls as $label => $call) {
+            try {
+                $call();
+                $this->fail("The {$label} analysis must be refused.");
+            } catch (\moodle_exception $e) {
+                $this->assertSame($errorcode, $e->errorcode, $label);
+                $this->assertSame($expectedmessage, $e->getMessage(), $label);
+            }
+        }
+    }
+
+    /**
+     * Refusals of the request limit of the services.
+     *
+     * @return array
+     */
+    public static function refusals_provider(): array {
+        $resetat = time() + 1800;
+        return [
+            'limit reached' => [
+                new \aiprovider_datacurso\local\request_limit_exceeded($resetat),
+                'error_ratelimit_exceeded',
+                get_string(
+                    'error_ratelimit_exceeded',
+                    'aiprovider_datacurso',
+                    userdate($resetat, get_string('strftimedatetime', 'langconfig'))
+                ),
+            ],
+            'request in progress' => [
+                new \aiprovider_datacurso\local\request_in_progress($resetat),
+                'error_request_in_progress',
+                get_string('error_request_in_progress', 'aiprovider_datacurso'),
+            ],
+        ];
+    }
 }
