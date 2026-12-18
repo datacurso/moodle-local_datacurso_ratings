@@ -65,6 +65,7 @@ class provider implements
             [
                 'feedback'        => 'privacy:metadata:datacurso_ai:feedback',
                 'rating'          => 'privacy:metadata:datacurso_ai:rating',
+                'service_retention' => 'privacy:metadata:datacurso_ai:service_retention',
                 'course'          => 'privacy:metadata:datacurso_ai:course',
                 'activity'        => 'privacy:metadata:datacurso_ai:activity',
                 'activity_type'   => 'privacy:metadata:datacurso_ai:activity_type',

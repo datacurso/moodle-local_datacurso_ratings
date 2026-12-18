@@ -154,6 +154,29 @@ final class privacy_provider_test extends \core_privacy\tests\provider_testcase 
     }
 
     /**
+     * LOCAL_DATACURSO_RATINGS-PRIV-001: the declaration says what the AI service keeps and how to erase it.
+     *
+     * The service analyses the comments in memory and stores none of them; it only records the consumption of each
+     * request under the pseudonym of the requester, and it has no route to erase that record.
+     */
+    public function test_external_location_declares_what_the_service_keeps(): void {
+        $collection = provider::get_metadata(new collection('local_datacurso_ratings'));
+        $fields = [];
+        foreach ($collection->get_collection() as $item) {
+            if ($item instanceof external_location) {
+                $fields = $item->get_privacy_fields();
+            }
+        }
+
+        $this->assertArrayHasKey('service_retention', $fields);
+        $text = get_string_manager()->get_string($fields['service_retention'], 'local_datacurso_ratings', null, 'en');
+        $this->assertStringContainsString('does not store', $text);
+        $this->assertStringContainsString('no route to erase', $text);
+        $this->assertStringContainsString('Datacurso support', $text);
+        $this->assertStringContainsString('same for every request', $text);
+    }
+
+    /**
      * The contexts for a user are exactly the module contexts of the course modules the user rated.
      */
     public function test_get_contexts_for_userid_returns_only_rated_module_contexts(): void {
