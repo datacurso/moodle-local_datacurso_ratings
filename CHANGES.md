@@ -4,6 +4,11 @@ All notable changes to this plugin will be documented in this file.
 
 ## [Unreleased]
 
+
+## [1.1.4] - 2026-12-18
+
+Request limit v2, privacy fixes and clearer messages when the AI usage limit is reached. The AI provider now words the refusals in plain language and tells the moment to try again as "today at 9:03 PM", "tomorrow at 8:00 AM" or "on Monday 21 December at 8:00 AM", in the time zone and language of the user, without the year.
+
 ### Changed
 - The AI analysis buttons show the message of the provider when the user already has a request in progress (`error_request_in_progress`), as they do for the request limit. The limit is counted by the Datacurso services, not by Moodle, and the test of the three buttons now checks the refusals of the services (`tests/ai_analysis_test.php`)
 - AI request limit: the three AI analysis buttons (activity comments, course and global) share one request quota per user, which the Datacurso AI Provider enforces and which is on by default with a documented value of 10 requests per user per hour. An unconfigured site is not refused: the default applies and an administrator can change it or turn it off. A short note under each button says that the buttons share one quota, translated in the seven language packs, and the README documents the default. New tests check that, over the limit, each of the three functions fails with the provider message and its retry time without contacting the AI service
