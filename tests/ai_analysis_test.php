@@ -680,15 +680,21 @@ final class ai_analysis_test extends \externallib_advanced_testcase {
      * the provider message (the retry time, or "wait for your request in progress") and never a generic error.
      *
      * @dataProvider refusals_provider
-     * @param \Throwable $refusal What the client raises.
+     * @param string $refusalclass Refusal class of the provider, in its local namespace.
      * @param string $errorcode Error code the page receives.
-     * @param string $expectedmessage Message the page shows.
+     * @param string|null $messagestring String of the provider the page shows; null for the message of the refusal itself.
      */
     public function test_each_analysis_shows_the_refusal_of_the_service(
-        \Throwable $refusal,
+        string $refusalclass,
         string $errorcode,
-        string $expectedmessage
+        ?string $messagestring
     ): void {
+        $this->require_request_limit();
+        $class = '\\aiprovider_datacurso\\local\\' . $refusalclass;
+        $refusal = new $class(time() + 1800);
+        $expectedmessage = $messagestring === null
+            ? $refusal->getMessage()
+            : get_string($messagestring, 'aiprovider_datacurso');
         $this->resetAfterTest(true);
         $course = $this->getDataGenerator()->create_course();
         $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
@@ -717,24 +723,14 @@ final class ai_analysis_test extends \externallib_advanced_testcase {
     }
 
     /**
-     * Refusals of the request limit of the services.
+     * Refusals of the request limit of the services, named by class so the provider can be absent when this runs.
      *
      * @return array
      */
     public static function refusals_provider(): array {
-        $resetat = time() + 1800;
-        $limitreached = new \aiprovider_datacurso\local\request_limit_exceeded($resetat);
         return [
-            'limit reached' => [
-                $limitreached,
-                'error_ratelimit_exceeded',
-                $limitreached->getMessage(),
-            ],
-            'request in progress' => [
-                new \aiprovider_datacurso\local\request_in_progress($resetat),
-                'error_request_in_progress',
-                get_string('error_request_in_progress', 'aiprovider_datacurso'),
-            ],
+            'limit reached' => ['request_limit_exceeded', 'error_ratelimit_exceeded', null],
+            'request in progress' => ['request_in_progress', 'error_request_in_progress', 'error_request_in_progress'],
         ];
     }
 }
