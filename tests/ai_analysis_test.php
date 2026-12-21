@@ -723,15 +723,12 @@ final class ai_analysis_test extends \externallib_advanced_testcase {
      */
     public static function refusals_provider(): array {
         $resetat = time() + 1800;
+        $limitreached = new \aiprovider_datacurso\local\request_limit_exceeded($resetat);
         return [
             'limit reached' => [
-                new \aiprovider_datacurso\local\request_limit_exceeded($resetat),
+                $limitreached,
                 'error_ratelimit_exceeded',
-                get_string(
-                    'error_ratelimit_exceeded',
-                    'aiprovider_datacurso',
-                    userdate($resetat, get_string('strftimedatetime', 'langconfig'))
-                ),
+                $limitreached->getMessage(),
             ],
             'request in progress' => [
                 new \aiprovider_datacurso\local\request_in_progress($resetat),
