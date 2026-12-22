@@ -59,7 +59,7 @@ Once installed, configure the plugin as follows:
 The three AI analysis buttons (activity comments, course and global) go through the **DataCurso AI Provider**, which limits how many requests each user can send. The limit is **on by default: 10 requests per user per hour**, shared by the three buttons (each click is one request, whichever button it is). Nothing has to be configured for it to apply, and the plugin never fails because the limit was not set.
 
 - The limit is counted by the Datacurso AI services, in one counter. When a user goes over it, the analysis box shows a red message with the time at which they can try again, and nothing is generated. If the user already has an analysis running, the box says so and asks to wait for it to finish.
-- An administrator can change the value, or turn the limit off on purpose, in the provider settings page of this plugin (**Site administration → Reports → General report Datacurso AI**, or `/ai/provider/datacurso/admin/plugin_settings.php?component=local_datacurso_ratings`).
+- An administrator can lower the value on the provider settings page of this plugin (**Site administration → Reports → General report Datacurso AI**, or `/ai/provider/datacurso/admin/plugin_settings.php?component=local_datacurso_ratings`). The AI service enforces the default as a maximum: a higher value, or the limit switched off in Moodle, has no effect, and only DataCurso support can raise it for a site. What the administrator can switch off there is the "one request at a time" rule.
 - The report pages show a short note under each button telling users that the buttons share one quota.
 
 ## Example Use
