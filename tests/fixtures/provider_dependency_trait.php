@@ -50,4 +50,16 @@ trait provider_dependency_trait {
             $this->markTestSkipped('aiprovider_datacurso is not installed.');
         }
     }
+
+    /**
+     * Skip the current test when the installed provider predates the request limit v2 refusals.
+     *
+     * @return void
+     */
+    protected function require_request_limit(): void {
+        $this->require_provider();
+        if (!class_exists(\aiprovider_datacurso\local\request_limit_exceeded::class)) {
+            $this->markTestSkipped('aiprovider_datacurso with the request limit v2 is not installed.');
+        }
+    }
 }
