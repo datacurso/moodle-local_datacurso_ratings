@@ -17,14 +17,18 @@
 namespace local_datacurso_ratings\local;
 
 /**
- * Hides the identity of the author inside a free-text comment before it leaves the site.
+ * Hides who is named inside a free-text comment before it leaves the site.
  *
  * The comments are sent to the AI service without an author, but the text itself may name the
  * person ("I am Jane Doe of 9B"). The author is known when the comment is read, so their name
  * parts, email address, username and ID number are replaced by placeholders, and any other email
  * address by a generic one. Matching is whole-word and case-insensitive, and also tries the
- * unaccented form of each value. Names of other people, and nicknames not stored in the profile,
- * cannot be recognised and stay as written.
+ * unaccented form of each value.
+ *
+ * The names of the other people of the course are replaced too. A single name is only taken as such
+ * when it starts with a capital letter, because many names are also ordinary words ("Luz", "Rosa");
+ * two or more in a row are replaced in any case. Names of people outside the course, a lone name
+ * in lowercase and nicknames not stored in the profile cannot be recognised and stay as written.
  *
  * @package    local_datacurso_ratings
  * @copyright  2026 Industria Elearning
@@ -46,6 +50,15 @@ class comment_masker {
     /** @var string Placeholder of any other email address. */
     public const OTHER_EMAIL = '[EMAIL]';
 
+    /** @var string Placeholder of the name of another person of the course. */
+    public const OTHER_NAME = '[NAME]';
+
+    /** @var string[] Words that join the parts of a name and are never a name on their own. */
+    private const PARTICLES = [
+        'de', 'del', 'la', 'las', 'los', 'el', 'da', 'das', 'do', 'dos', 'du', 'di',
+        'van', 'von', 'der', 'den', 'ter', 'le', 'al', 'bin', 'ibn',
+    ];
+
     /** @var string Sent instead of a text that could not be checked. */
     public const WITHHELD = '[COMMENT_WITHHELD]';
 
@@ -53,13 +66,14 @@ class comment_masker {
     private const MINLENGTH = 3;
 
     /**
-     * Mask the identity of the author in a comment.
+     * Mask the identity of the author, and the names of other people, in a comment.
      *
      * @param string $text The comment as stored.
      * @param \stdClass $author Author record with the name fields, email, username and idnumber.
+     * @param array $names Words of the names of other people, as returned by name_words().
      * @return string The comment safe to send, or WITHHELD when it could not be checked.
      */
-    public static function mask(string $text, \stdClass $author): string {
+    public static function mask(string $text, \stdClass $author, array $names = []): string {
         if (trim($text) === '') {
             return $text;
         }
@@ -96,7 +110,99 @@ class comment_masker {
         // Any other address written in the text.
         $result = preg_replace('/[\pL\pN._%+\-]+@[\pL\pN.\-]+\.[\pL]{2,}/u', self::OTHER_EMAIL, $result);
 
-        return $result ?? self::WITHHELD;
+        return $result === null ? self::WITHHELD : self::mask_names($result, $names);
+    }
+
+    /**
+     * The words that make up the names of some people, to look them up in many comments.
+     *
+     * @param iterable $people Records with the name fields.
+     * @return array<string, bool> Words in lowercase and without accents, as keys.
+     */
+    public static function name_words(iterable $people): array {
+        $words = [];
+        foreach ($people as $person) {
+            foreach (['firstname', 'lastname', 'middlename', 'alternatename'] as $field) {
+                $parts = preg_split('/[^\pL\pM]+/u', (string)($person->{$field} ?? ''), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                foreach ($parts as $part) {
+                    $words[$part] = true;
+                }
+            }
+        }
+
+        $result = [];
+        foreach (array_keys($words) as $word) {
+            $word = self::normalise((string)$word);
+            if (\core_text::strlen($word) > 1 && !in_array($word, self::PARTICLES, true)) {
+                $result[$word] = true;
+            }
+        }
+        return $result;
+    }
+
+    /**
+     * Replace the names of other people, taking consecutive words as one name.
+     *
+     * @param string $text
+     * @param array $names Words as returned by name_words().
+     * @return string
+     */
+    private static function mask_names(string $text, array $names): string {
+        if ($names === []) {
+            return $text;
+        }
+        // A placeholder is matched whole, so its words are never taken for a name.
+        $found = preg_match_all(
+            '/\[[A-Z_]+\]|(?<![\pL\pM\pN])\pL[\pL\pM]*(?![\pL\pM\pN])/u',
+            $text,
+            $matches,
+            PREG_OFFSET_CAPTURE
+        );
+        if ($found === false) {
+            return self::WITHHELD;
+        }
+
+        $runs = [];
+        $run = null;
+        $previousend = 0;
+        foreach ($matches[0] as [$word, $start]) {
+            $gap = substr($text, $previousend, $start - $previousend);
+            $previousend = $start + strlen($word);
+            if ($run !== null && !preg_match('/^[\s\'’\-]+$/u', $gap)) {
+                $runs[] = $run;
+                $run = null;
+            }
+            $key = $word[0] === '[' ? '' : self::normalise($word);
+            if (isset($names[$key])) {
+                $run ??= ['start' => $start, 'words' => 0, 'single' => false];
+                $run['words']++;
+                $run['end'] = $previousend;
+                $run['single'] = \core_text::strlen($word) >= self::MINLENGTH && preg_match('/^\p{Lu}/u', $word);
+            } else if ($run !== null && !in_array($key, self::PARTICLES, true)) {
+                $runs[] = $run;
+                $run = null;
+            }
+        }
+        if ($run !== null) {
+            $runs[] = $run;
+        }
+
+        foreach (array_reverse($runs) as $run) {
+            if ($run['words'] > 1 || $run['single']) {
+                $text = substr_replace($text, self::OTHER_NAME, $run['start'], $run['end'] - $run['start']);
+            }
+        }
+        return $text;
+    }
+
+    /**
+     * A word in the form names are compared in.
+     *
+     * @param string $word
+     * @return string
+     */
+    private static function normalise(string $word): string {
+        return \core_text::strtolower(\core_text::specialtoascii($word));
     }
 
     /**

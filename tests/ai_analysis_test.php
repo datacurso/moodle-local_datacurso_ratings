@@ -316,6 +316,67 @@ final class ai_analysis_test extends \externallib_advanced_testcase {
     }
 
     /**
+     * The name of a classmate, or of a teacher, written in a comment never leaves the site.
+     */
+    public function test_comments_analysis_masks_other_people_of_the_course(): void {
+        global $DB;
+        $this->resetAfterTest(true);
+
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $page = $generator->create_module('page', ['course' => $course->id]);
+        $generator->create_and_enrol($course, 'student', ['firstname' => 'Thiago', 'lastname' => 'Zuluaga']);
+        $rater = $generator->create_and_enrol($course, 'student', ['firstname' => 'María', 'lastname' => 'Gómez']);
+        // Someone who rated and is no longer enrolled.
+        $former = $generator->create_user(['firstname' => 'Renata', 'lastname' => 'Copete']);
+        $this->setAdminUser();
+        foreach ([$rater->id => 'Thiago Zuluaga y Renata me ayudaron', $former->id => 'Bien'] as $userid => $feedback) {
+            $DB->insert_record('local_datacurso_ratings', [
+                'userid' => $userid, 'cmid' => $page->cmid, 'courseid' => $course->id, 'categoryid' => 0,
+                'rating' => 1, 'feedback' => $feedback, 'timecreated' => time(), 'timemodified' => time(),
+            ]);
+        }
+
+        $capturedbody = null;
+        $mock = $this->createMock(ai_services_api::class);
+        $mock->method('request')->willReturnCallback(function ($method, $path, $body) use (&$capturedbody) {
+            $capturedbody = $body;
+            return ['reply' => 'analysis'];
+        });
+        testable_get_ai_analysis_comments::$mockclient = $mock;
+
+        testable_get_ai_analysis_comments::execute($page->cmid);
+
+        $this->assertEqualsCanonicalizing(
+            ['[NAME] y [NAME] me ayudaron', 'Bien'],
+            array_column($capturedbody['comments'], 'feedback')
+        );
+    }
+
+    /**
+     * The course analysis names the activities, not their internal number.
+     */
+    public function test_course_analysis_sends_the_names_of_the_activities(): void {
+        $this->resetAfterTest(true);
+        $course = $this->getDataGenerator()->create_course();
+        $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id, 'name' => 'Photosynthesis']);
+        $this->setAdminUser();
+        $this->insert_rating($page->cmid, $course->id, 1);
+
+        $capturedbody = null;
+        $mock = $this->createMock(ai_services_api::class);
+        $mock->method('request')->willReturnCallback(function ($method, $path, $body) use (&$capturedbody) {
+            $capturedbody = $body;
+            return ['reply' => 'analysis'];
+        });
+        testable_get_ai_analysis_course::$mockclient = $mock;
+
+        testable_get_ai_analysis_course::execute($course->id);
+
+        $this->assertSame(['Photosynthesis'], array_column($capturedbody['activities'], 'name'));
+    }
+
+    /**
      * Verify that a non-integer approval ratio is rounded to a whole number,
      * because the AI service rejects decimal percentages with HTTP 422.
      *

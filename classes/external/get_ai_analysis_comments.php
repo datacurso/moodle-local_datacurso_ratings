@@ -21,6 +21,7 @@ use core_external\external_function_parameters;
 use core_external\external_value;
 use core_external\external_single_structure;
 use core_external\external_api;
+use context_course;
 use context_module;
 use local_datacurso_ratings\local\comment_masker;
 use aiprovider_datacurso\httpclient\ai_services_api;
@@ -68,7 +69,7 @@ class get_ai_analysis_comments extends external_api {
         // Get course.
         $course = $DB->get_record('course', ['id' => $cm->course], '*', MUST_EXIST);
 
-        // Collect comments. The author is read only to hide their identity inside the text: the
+        // Collect comments. The author is read only to hide who is named inside the text: the
         // payload carries the vote and the masked text, never who wrote it.
         $records = $DB->get_records_sql(
             "SELECT r.id, r.feedback, r.rating, u.firstname, u.lastname, u.middlename, u.alternatename,
@@ -80,6 +81,18 @@ class get_ai_analysis_comments extends external_api {
             ['cmid' => $params['cmid']]
         );
 
+        // Whoever is enrolled, or commented and has left, may be named in the comment of someone else.
+        $people = array_merge(
+            get_enrolled_users(
+                context_course::instance($course->id),
+                '',
+                0,
+                'u.id, u.firstname, u.lastname, u.middlename, u.alternatename'
+            ),
+            array_values($records)
+        );
+        $names = comment_masker::name_words($people);
+
         $comments = [];
         $likes = 0;
 
@@ -90,7 +103,7 @@ class get_ai_analysis_comments extends external_api {
             }
             $comments[] = [
                 'rating' => $islike,
-                'feedback' => comment_masker::mask((string)$r->feedback, $r),
+                'feedback' => comment_masker::mask((string)$r->feedback, $r, $names),
             ];
         }
 

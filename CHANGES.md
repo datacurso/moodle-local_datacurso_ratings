@@ -4,6 +4,9 @@ All notable changes to this plugin will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- The names of other people of the course (enrolled, or who rated the activity) written in a comment are replaced by `[NAME]` before the comments are sent to the AI service; until now only the author's data and the email addresses were hidden. The notice to students and the privacy declaration say what is recognised, in the seven language packs (`tests/comment_masker_test.php`, `tests/ai_analysis_test.php`)
+- The course analysis sends the name of each activity, as the privacy declaration says, instead of its type and internal number
 
 ## [1.1.4] - 2026-12-18
 

@@ -70,6 +70,7 @@ class get_ai_analysis_course extends external_api {
                   JOIN {modules} m ON m.id = cm.module
                  WHERE cm.course = :courseid";
         $cms = $DB->get_records_sql($sql, ['courseid' => $course->id]);
+        $modinfo = get_fast_modinfo($course);
 
         $activities = [];
         $totalactivities = count($cms);
@@ -107,7 +108,7 @@ class get_ai_analysis_course extends external_api {
                 'like' => $actlikes,
                 'dislike' => $actdislikes,
                 'approvalpercent' => $approvalpercent,
-                'name' => $cm->modname . ' ' . $cm->id,
+                'name' => isset($modinfo->cms[$cm->id]) ? $modinfo->cms[$cm->id]->name : $cm->modname,
             ];
         }
 

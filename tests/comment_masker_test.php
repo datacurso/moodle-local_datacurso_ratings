@@ -90,4 +90,49 @@ final class comment_masker_test extends \advanced_testcase {
     public function test_invalid_utf8_is_withheld(): void {
         $this->assertSame(comment_masker::WITHHELD, comment_masker::mask("Eva\xB1 Gomez", $this->author()));
     }
+
+    /**
+     * People of the course other than the author.
+     *
+     * @return \stdClass[]
+     */
+    private function others(): array {
+        return [
+            (object)['firstname' => 'Thiago', 'lastname' => 'Zuluaga Peñaranda', 'middlename' => '', 'alternatename' => ''],
+            (object)['firstname' => 'Luz', 'lastname' => 'De la Hoz', 'middlename' => '', 'alternatename' => 'Lucha'],
+            (object)['firstname' => 'Student', 'lastname' => 'Name', 'middlename' => '', 'alternatename' => ''],
+        ];
+    }
+
+    /**
+     * The names of other people of the course are replaced, whole or in part.
+     *
+     * @dataProvider names_of_others_provider
+     * @param string $text
+     * @param string $expected
+     */
+    public function test_names_of_other_people_are_replaced(string $text, string $expected): void {
+        $this->assertSame($expected, comment_masker::mask($text, $this->author(), comment_masker::name_words($this->others())));
+    }
+
+    /**
+     * Texts naming other people of the course.
+     *
+     * @return array[]
+     */
+    public static function names_of_others_provider(): array {
+        return [
+            'full name' => ['Thiago Zuluaga Peñaranda me lo explicó.', '[NAME] me lo explicó.'],
+            'lowercase and unaccented' => ['lo hice con thiago zuluaga penaranda', 'lo hice con [NAME]'],
+            'one name' => ['Gracias, Thiago.', 'Gracias, [NAME].'],
+            'uppercase' => ['GRACIAS THIAGO', 'GRACIAS [NAME]'],
+            'surname with particles' => ['La profe Luz De la Hoz explica bien', 'La profe [NAME] explica bien'],
+            'nickname of the profile' => ['Lucha ayudó', '[NAME] ayudó'],
+            'surname first' => ['Zuluaga, Thiago', '[NAME], [NAME]'],
+            'common word in lowercase' => ['La luz no se entiende', 'La luz no se entiende'],
+            'inside a longer word' => ['Thiagoso', 'Thiagoso'],
+            'author and other' => ['María con Thiago', '[STUDENT_NAME] con [NAME]'],
+            'placeholders are not searched again' => ['Soy María', 'Soy [STUDENT_NAME]'],
+        ];
+    }
 }
