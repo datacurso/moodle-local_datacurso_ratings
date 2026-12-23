@@ -220,6 +220,163 @@ final class ai_analysis_test extends \externallib_advanced_testcase {
     }
 
     /**
+     * The comments analysis must not send the author: no user id, name, email or username travels with a
+     * comment, the body carries only the documented keys, and every comment only a vote and a text.
+     *
+     * Answers MindFree LOCAL_DATACURSO_RATINGS-PRIV-001: the service cannot link a comment to a person.
+     */
+    public function test_comments_analysis_payload_does_not_carry_the_author(): void {
+        global $DB;
+        $this->resetAfterTest(true);
+
+        $course  = $this->getDataGenerator()->create_course();
+        $page    = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
+        $context = \context_module::instance($page->cmid);
+        $user = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($user->id, $course->id, 'student');
+        $this->setUser($user);
+        $roleid = $this->assignUserCapability('local/datacurso_ratings:viewcoursereport', $context->id);
+        $this->assignUserCapability('local/datacurso_ratings:generateanalysisactivity', $context->id, $roleid);
+
+        $rater = $this->getDataGenerator()->create_user([
+            'firstname' => 'Zuleima', 'lastname' => 'Quintanilla',
+            'email' => 'zuleima.q@example.org', 'username' => 'zquintanilla', 'idnumber' => 'ID-778899',
+        ]);
+        $DB->insert_record('local_datacurso_ratings', [
+            'userid' => $rater->id, 'cmid' => $page->cmid, 'courseid' => $course->id, 'categoryid' => 0,
+            'rating' => 1, 'feedback' => 'Clear explanations', 'timecreated' => time(), 'timemodified' => time(),
+        ]);
+
+        $capturedbody = null;
+        $mock = $this->createMock(ai_services_api::class);
+        $mock->method('request')->willReturnCallback(function ($method, $path, $body) use (&$capturedbody) {
+            $capturedbody = $body;
+            return ['reply' => 'analysis'];
+        });
+        testable_get_ai_analysis_comments::$mockclient = $mock;
+
+        testable_get_ai_analysis_comments::execute($page->cmid);
+
+        $this->assertEqualsCanonicalizing(
+            ['course', 'activity', 'activity_type', 'approvalpercent', 'comments'],
+            array_keys($capturedbody)
+        );
+        $this->assertCount(1, $capturedbody['comments']);
+        $this->assertEqualsCanonicalizing(['rating', 'feedback'], array_keys($capturedbody['comments'][0]));
+        $this->assertSame('Clear explanations', $capturedbody['comments'][0]['feedback']);
+
+        $json = json_encode($capturedbody);
+        foreach (['Zuleima', 'Quintanilla', 'zuleima.q@example.org', 'zquintanilla', 'ID-778899', 'userid'] as $secret) {
+            $this->assertStringNotContainsString($secret, $json);
+        }
+        $this->assertStringNotContainsString('"' . $rater->id . '"', $json);
+    }
+
+    /**
+     * A name or email written inside the comment is replaced before the text is sent, while the stored
+     * comment is untouched.
+     */
+    public function test_comments_analysis_masks_the_author_inside_the_text(): void {
+        global $DB;
+        $this->resetAfterTest(true);
+
+        $course  = $this->getDataGenerator()->create_course();
+        $page    = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
+        $context = \context_module::instance($page->cmid);
+        $user = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($user->id, $course->id, 'student');
+        $this->setUser($user);
+        $roleid = $this->assignUserCapability('local/datacurso_ratings:viewcoursereport', $context->id);
+        $this->assignUserCapability('local/datacurso_ratings:generateanalysisactivity', $context->id, $roleid);
+
+        $rater = $this->getDataGenerator()->create_user([
+            'firstname' => 'María', 'lastname' => 'Gómez', 'email' => 'maria.gomez@example.org',
+        ]);
+        $original = 'Soy María Gómez de 9B, escribime a maria.gomez@example.org o a otro@example.com';
+        $DB->insert_record('local_datacurso_ratings', [
+            'userid' => $rater->id, 'cmid' => $page->cmid, 'courseid' => $course->id, 'categoryid' => 0,
+            'rating' => 0, 'feedback' => $original, 'timecreated' => time(), 'timemodified' => time(),
+        ]);
+
+        $capturedbody = null;
+        $mock = $this->createMock(ai_services_api::class);
+        $mock->method('request')->willReturnCallback(function ($method, $path, $body) use (&$capturedbody) {
+            $capturedbody = $body;
+            return ['reply' => 'analysis'];
+        });
+        testable_get_ai_analysis_comments::$mockclient = $mock;
+
+        testable_get_ai_analysis_comments::execute($page->cmid);
+
+        $this->assertSame(
+            'Soy [STUDENT_NAME] de 9B, escribime a [STUDENT_EMAIL] o a [EMAIL]',
+            $capturedbody['comments'][0]['feedback']
+        );
+        $this->assertSame($original, $DB->get_field('local_datacurso_ratings', 'feedback', ['userid' => $rater->id]));
+    }
+
+    /**
+     * The name of a classmate, or of a teacher, written in a comment never leaves the site.
+     */
+    public function test_comments_analysis_masks_other_people_of_the_course(): void {
+        global $DB;
+        $this->resetAfterTest(true);
+
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $page = $generator->create_module('page', ['course' => $course->id]);
+        $generator->create_and_enrol($course, 'student', ['firstname' => 'Thiago', 'lastname' => 'Zuluaga']);
+        $rater = $generator->create_and_enrol($course, 'student', ['firstname' => 'María', 'lastname' => 'Gómez']);
+        // Someone who rated and is no longer enrolled.
+        $former = $generator->create_user(['firstname' => 'Renata', 'lastname' => 'Copete']);
+        $this->setAdminUser();
+        foreach ([$rater->id => 'Thiago Zuluaga y Renata me ayudaron', $former->id => 'Bien'] as $userid => $feedback) {
+            $DB->insert_record('local_datacurso_ratings', [
+                'userid' => $userid, 'cmid' => $page->cmid, 'courseid' => $course->id, 'categoryid' => 0,
+                'rating' => 1, 'feedback' => $feedback, 'timecreated' => time(), 'timemodified' => time(),
+            ]);
+        }
+
+        $capturedbody = null;
+        $mock = $this->createMock(ai_services_api::class);
+        $mock->method('request')->willReturnCallback(function ($method, $path, $body) use (&$capturedbody) {
+            $capturedbody = $body;
+            return ['reply' => 'analysis'];
+        });
+        testable_get_ai_analysis_comments::$mockclient = $mock;
+
+        testable_get_ai_analysis_comments::execute($page->cmid);
+
+        $this->assertEqualsCanonicalizing(
+            ['[NAME] y [NAME] me ayudaron', 'Bien'],
+            array_column($capturedbody['comments'], 'feedback')
+        );
+    }
+
+    /**
+     * The course analysis names the activities, not their internal number.
+     */
+    public function test_course_analysis_sends_the_names_of_the_activities(): void {
+        $this->resetAfterTest(true);
+        $course = $this->getDataGenerator()->create_course();
+        $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id, 'name' => 'Photosynthesis']);
+        $this->setAdminUser();
+        $this->insert_rating($page->cmid, $course->id, 1);
+
+        $capturedbody = null;
+        $mock = $this->createMock(ai_services_api::class);
+        $mock->method('request')->willReturnCallback(function ($method, $path, $body) use (&$capturedbody) {
+            $capturedbody = $body;
+            return ['reply' => 'analysis'];
+        });
+        testable_get_ai_analysis_course::$mockclient = $mock;
+
+        testable_get_ai_analysis_course::execute($course->id);
+
+        $this->assertSame(['Photosynthesis'], array_column($capturedbody['activities'], 'name'));
+    }
+
+    /**
      * Verify that a non-integer approval ratio is rounded to a whole number,
      * because the AI service rejects decimal percentages with HTTP 422.
      *
@@ -575,5 +732,113 @@ final class ai_analysis_test extends \externallib_advanced_testcase {
             $capturedbody['dislike'],
             'dislike count must be 0 when there are no ratings.'
         );
+    }
+
+    // Refusals of the services: the request limit is counted by the services, in one quota shared by the three analyses.
+
+    /**
+     * Every analysis lets the refusal of the service reach the page with its own error code and message, so the page shows
+     * the provider message (the retry time, or "wait for your request in progress") and never a generic error.
+     *
+     * @dataProvider refusals_provider
+     * @param string $refusalclass Refusal class of the provider, in its local namespace.
+     * @param string $errorcode Error code the page receives.
+     * @param string|null $messagestring String of the provider the page shows; null for the message of the refusal itself.
+     */
+    public function test_each_analysis_shows_the_refusal_of_the_service(
+        string $refusalclass,
+        string $errorcode,
+        ?string $messagestring
+    ): void {
+        $this->require_request_limit();
+        $class = '\\aiprovider_datacurso\\local\\' . $refusalclass;
+        $refusal = new $class(time() + 1800);
+        $expectedmessage = $messagestring === null
+            ? $refusal->getMessage()
+            : get_string($messagestring, 'aiprovider_datacurso');
+        $this->resetAfterTest(true);
+        $course = $this->getDataGenerator()->create_course();
+        $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
+        $this->setAdminUser();
+
+        $mock = $this->createMock(ai_services_api::class);
+        $mock->method('request')->willThrowException($refusal);
+        testable_get_ai_analysis_comments::$mockclient = $mock;
+        testable_get_ai_analysis_course::$mockclient = $mock;
+        testable_get_ai_analysis_global::$mockclient = $mock;
+
+        $calls = [
+            'global' => static fn() => testable_get_ai_analysis_global::execute(),
+            'comments' => static fn() => testable_get_ai_analysis_comments::execute($page->cmid),
+            'course' => static fn() => testable_get_ai_analysis_course::execute($course->id),
+        ];
+        foreach ($calls as $label => $call) {
+            try {
+                $call();
+                $this->fail("The {$label} analysis must be refused.");
+            } catch (\moodle_exception $e) {
+                $this->assertSame($errorcode, $e->errorcode, $label);
+                $this->assertSame($expectedmessage, $e->getMessage(), $label);
+            }
+        }
+    }
+
+    /**
+     * Refusals of the request limit of the services, named by class so the provider can be absent when this runs.
+     *
+     * @return array
+     */
+    public static function refusals_provider(): array {
+        return [
+            'limit reached' => ['request_limit_exceeded', 'error_ratelimit_exceeded', null],
+            'request in progress' => ['request_in_progress', 'error_request_in_progress', 'error_request_in_progress'],
+        ];
+    }
+
+    /**
+     * A 429 that the provider raises as a plain HTTP error reaches the page as the limit; any other status is unchanged.
+     *
+     * @dataProvider plain_http_errors_provider
+     * @param int $status HTTP status of the answer.
+     * @param string $errorcode Error code the page receives.
+     */
+    public function test_each_analysis_explains_a_plain_429(int $status, string $errorcode): void {
+        $this->require_provider();
+        $this->resetAfterTest(true);
+        $course = $this->getDataGenerator()->create_course();
+        $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
+        $this->setAdminUser();
+
+        $mock = $this->createMock(ai_services_api::class);
+        $mock->method('request')->willThrowException(new \moodle_exception('httperror', 'aiprovider_datacurso', '', $status));
+        testable_get_ai_analysis_comments::$mockclient = $mock;
+        testable_get_ai_analysis_course::$mockclient = $mock;
+        testable_get_ai_analysis_global::$mockclient = $mock;
+
+        $calls = [
+            'global' => static fn() => testable_get_ai_analysis_global::execute(),
+            'comments' => static fn() => testable_get_ai_analysis_comments::execute($page->cmid),
+            'course' => static fn() => testable_get_ai_analysis_course::execute($course->id),
+        ];
+        foreach ($calls as $label => $call) {
+            try {
+                $call();
+                $this->fail("The {$label} analysis must be refused.");
+            } catch (\moodle_exception $e) {
+                $this->assertSame($errorcode, $e->errorcode, $label);
+            }
+        }
+    }
+
+    /**
+     * HTTP statuses the provider raises as a plain error.
+     *
+     * @return array
+     */
+    public static function plain_http_errors_provider(): array {
+        return [
+            'request limit' => [429, 'error_ai_request_limit'],
+            'failure of the service' => [500, 'httperror'],
+        ];
     }
 }

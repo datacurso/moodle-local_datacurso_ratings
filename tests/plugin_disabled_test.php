@@ -167,7 +167,7 @@ final class plugin_disabled_test extends \externallib_advanced_testcase {
         $this->expectOutputRegex('/Finished updating cache/');
         (new update_recommendations_cache())->execute();
 
-        $this->assertIsArray($cache->get("user_{$user->id}"));
+        $this->assertFalse($cache->get("user_{$user->id}"), 'No per-user entry is written.');
     }
 
     /**

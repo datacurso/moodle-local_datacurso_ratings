@@ -54,6 +54,14 @@ Once installed, configure the plugin as follows:
 3. Ensure the **DataCurso AI Provider** plugin is active and licensed.  
 4. Students can start rating activities; teachers and admins can generate AI-based analyses using the “Generate AI Analysis” button.  
 
+## AI request limit
+
+The three AI analysis buttons (activity comments, course and global) go through the **DataCurso AI Provider**, which limits how many requests each user can send. The limit is **on by default: 10 requests per user per hour**, shared by the three buttons (each click is one request, whichever button it is). Nothing has to be configured for it to apply, and the plugin never fails because the limit was not set.
+
+- The limit is counted by the Datacurso AI services, in one counter. When a user goes over it, or already has an analysis running, the analysis box shows a red message asking to try again later, and nothing is generated.
+- The value cannot be changed from Moodle with the AI provider of Moodle 5.x (up to 2.5.0); DataCurso support can raise it for a site.
+- The report pages show a short note under each button telling users that the buttons share one quota.
+
 ## Example Use
 
 After collecting student ratings, educators can click **“Generate AI Analysis”** to obtain:
