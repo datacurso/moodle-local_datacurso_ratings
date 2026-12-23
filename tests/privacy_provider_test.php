@@ -171,7 +171,9 @@ final class privacy_provider_test extends \core_privacy\tests\provider_testcase 
         $this->assertArrayHasKey('service_retention', $fields);
         $text = get_string_manager()->get_string($fields['service_retention'], 'local_datacurso_ratings', null, 'en');
         $this->assertStringContainsString('does not store', $text);
-        $this->assertStringContainsString('no route to erase', $text);
+        $this->assertStringNotContainsString('no route to erase', $text);
+        $this->assertStringContainsString('erases and exports that record through the Privacy API', $text);
+        $this->assertStringContainsString('removes the pseudonym', $text);
         $this->assertStringContainsString('Datacurso support', $text);
         $this->assertStringContainsString('same for every request', $text);
     }
