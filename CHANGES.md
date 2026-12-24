@@ -10,7 +10,8 @@ Brings release 1.1.5 of the Moodle 4.5 branch to Moodle Workplace and keeps the 
 
 ### Changed
 
-- The AI provider of Moodle Workplace (up to 1.10.1-wp) does not know the refusals of the request limit nor signs the requests, so the AI analysis buttons tell a request over the limit with a message of this plugin (`error_ai_request_limit`, in every language) instead of "HTTP error 429", without the time to try again (`tests/ai_analysis_test.php`)
+- Requires `aiprovider_datacurso` 2026121802 (1.10.3-wp), the first Workplace release that signs the requests, words the refusals of the request limit and erases what the services keep
+- The AI analysis buttons tell a request over the limit in the words of the provider, with the time to try again. An answer the provider does not recognise is still told with a message of this plugin (`error_ai_request_limit`, in every language) instead of "HTTP error 429" (`tests/ai_analysis_test.php`)
 - The scheduled recommendations task runs whatever the state of the plugin in each tenant: it no longer computes anything for the users, it only drops cached data (`tests/plugin_disabled_test.php`)
 
 ### Removed
