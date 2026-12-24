@@ -16,13 +16,14 @@
 
 namespace local_datacurso_ratings\external;
 
+use aiprovider_datacurso\httpclient\ai_services_api;
 use aiprovider_datacurso\local\plugin_settings;
+use context_system;
+use core_external\external_api;
 use core_external\external_function_parameters;
 use core_external\external_single_structure;
 use core_external\external_value;
-use core_external\external_api;
-use context_system;
-use aiprovider_datacurso\httpclient\ai_services_api;
+use local_datacurso_ratings\local\too_many_requests;
 
 /**
  * Class get_ai_analysis_global
@@ -101,7 +102,7 @@ class get_ai_analysis_global extends external_api {
 
         // 2. Call AI service (client).
         $client = static::get_ai_client();
-        $response = $client->request('POST', 'rating/general', $body);
+        $response = too_many_requests::explain(fn() => $client->request('POST', 'rating/general', $body));
 
         // 3. Return AI response.
         return [

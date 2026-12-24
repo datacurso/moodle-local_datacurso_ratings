@@ -135,53 +135,21 @@ final class plugin_disabled_test extends \externallib_advanced_testcase {
     }
 
     /**
-     * The recommendations task skips, without throwing, the users of a tenant that has the plugin disabled.
+     * The recommendations task only drops cached data, so it clears it for everyone even while the plugin is disabled.
      *
      * @return void
      */
-    public function test_task_skips_when_disabled(): void {
+    public function test_task_clears_the_cache_when_disabled(): void {
         $this->resetAfterTest();
         plugin_settings::set_enabled('local_datacurso_ratings', false);
         $user = $this->getDataGenerator()->create_user();
-        $tenantid = \local_datacurso_ratings\local\tenancy::get_tenant_id((int)$user->id);
         $cache = \cache::make('local_datacurso_ratings', 'recommendations');
         $cache->set("user_{$user->id}", ['stale']);
 
-        $skipped = get_string('task_skipped_tenantdisabled', 'local_datacurso_ratings', $tenantid);
-        $this->expectOutputRegex('/' . preg_quote($skipped, '/') . '/');
+        $this->expectOutputRegex('/Finished updating cache/');
         (new update_recommendations_cache())->execute();
 
         $this->assertFalse($cache->get("user_{$user->id}"));
-    }
-
-    /**
-     * Workplace: the task caches recommendations for the users of tenant B only, while tenant A has the plugin disabled.
-     *
-     * @return void
-     */
-    public function test_task_skips_only_the_disabled_tenant(): void {
-        if (!class_exists(\tool_tenant\tenancy::class)) {
-            $this->markTestSkipped('Tenants exist only on Moodle Workplace.');
-        }
-        $this->resetAfterTest();
-        $gen = $this->getDataGenerator();
-        $tenants = $gen->get_plugin_generator('tool_tenant');
-        $tenanta = (int)$tenants->create_tenant(['name' => 'Tenant A'])->id;
-        $tenantb = (int)$tenants->create_tenant(['name' => 'Tenant B'])->id;
-        $usera = $gen->create_user();
-        $tenants->allocate_user((int)$usera->id, $tenanta);
-        $userb = $gen->create_user();
-        $tenants->allocate_user((int)$userb->id, $tenantb);
-        plugin_settings::set_enabled('local_datacurso_ratings', false, $tenanta);
-        plugin_settings::set_enabled('local_datacurso_ratings', true, $tenantb);
-        $cache = \cache::make('local_datacurso_ratings', 'recommendations');
-
-        $skipped = get_string('task_skipped_tenantdisabled', 'local_datacurso_ratings', $tenanta);
-        $this->expectOutputRegex('/' . preg_quote($skipped, '/') . '/');
-        (new update_recommendations_cache())->execute();
-
-        $this->assertFalse($cache->get("user_{$usera->id}"));
-        $this->assertIsArray($cache->get("user_{$userb->id}"));
     }
 
     /**
@@ -199,7 +167,7 @@ final class plugin_disabled_test extends \externallib_advanced_testcase {
         $this->expectOutputRegex('/Finished updating cache/');
         (new update_recommendations_cache())->execute();
 
-        $this->assertIsArray($cache->get("user_{$user->id}"));
+        $this->assertFalse($cache->get("user_{$user->id}"), 'No per-user entry is written.');
     }
 
     /**

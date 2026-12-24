@@ -2,6 +2,42 @@
 
 All notable changes to this plugin will be documented in this file.
 
+## [1.1.5-wp] - 2026-12-23
+
+**Compatibility note:** This version is compatible only with **Moodle Workplace 4.5**.
+
+Brings release 1.1.5 of the Moodle 4.5 branch to Moodle Workplace and keeps the analyses, the recommendations and the switch of each tenant. The changes are listed under 1.1.5 below; what differs on Workplace is listed here.
+
+### Changed
+
+- The AI provider of Moodle Workplace (up to 1.10.1-wp) does not know the refusals of the request limit nor signs the requests, so the AI analysis buttons tell a request over the limit with a message of this plugin (`error_ai_request_limit`, in every language) instead of "HTTP error 429", without the time to try again (`tests/ai_analysis_test.php`)
+- The scheduled recommendations task runs whatever the state of the plugin in each tenant: it no longer computes anything for the users, it only drops cached data (`tests/plugin_disabled_test.php`)
+
+### Removed
+
+- The string `task_skipped_tenantdisabled`, which nothing uses any more
+
+## [1.1.5] - 2026-12-23
+
+**Compatibility note:** This version is compatible only with **Moodle 4.5**.
+
+Request limit v2, privacy fixes and clearer messages when the AI usage limit is reached. The AI provider now words the refusals in plain language and tells the moment to try again as "today at 9:03 PM", "tomorrow at 8:00 AM" or "on Monday 21 December at 8:00 AM", in the time zone and language of the user, without the year.
+
+### Fixed
+
+- LOCAL_DATACURSO_RATINGS-PRIV-001: the privacy declaration tells apart what the services keep and how each part is erased. The usage limit counters and the technical records of the requests are erased and exported by the AI provider (1.10.3 or later) through the Privacy API. The consumption is recorded under the pseudonym in the credit ledger of the Datacurso shop while the license exists; erasing and exporting it is not automatic by default and is requested from Datacurso support. Updated in every language (`privacy_provider_test::test_external_location_declares_what_the_service_keeps`)
+- The names of other people of the course (enrolled, or who rated the activity) written in a comment are replaced by `[NAME]` before the comments are sent to the AI service; until now only the author's data and the email addresses were hidden. The notice to students and the privacy declaration say what is recognised, in the seven language packs (`tests/comment_masker_test.php`, `tests/ai_analysis_test.php`)
+- The course analysis sends the name of each activity, as the privacy declaration says, instead of its type and internal number
+
+### Changed
+
+- The AI analysis buttons show the message of the provider when the user already has a request in progress (`error_request_in_progress`), as they do for the request limit. The limit is counted by the Datacurso services, not by Moodle, and the test of the three buttons now checks the refusals of the services (`tests/ai_analysis_test.php`)
+- AI request limit: the three AI analysis buttons (activity comments, course and global) share one request quota per user, which the Datacurso AI Provider enforces and which is on by default with a documented value of 10 requests per user per hour. An unconfigured site is not refused: the default applies and an administrator can change it or turn it off. A short note under each button says that the buttons share one quota, translated in the seven language packs, and the README documents the default. New tests check that, over the limit, each of the three functions fails with the provider message and its retry time without contacting the AI service
+- LOCAL_DATACURSO_RATINGS-PRIV-001: the privacy declaration says what the Datacurso AI service keeps of the comments. The rating routes of the service analyse each request in memory and store no comment, so there is no remote copy to erase; the service only records the consumption of each request under the pseudonym of the user who asks for the analysis; the entry about the credit ledger, under Fixed, says how each record is erased. The pseudonym is the same for every request of that user on purpose, because the usage limit is counted per person. New field `service_retention` of the external location, in the seven language packs (`tests/privacy_provider_test.php`, `test_external_location_declares_what_the_service_keeps`)
+- Privacy declaration completed: vote, totals, site code, site address, language and the pseudonymous requester code sent with the AI analyses, and a statement that comments travel without their author (LOCAL_DATACURSO_RATINGS-PRIV-001; test: `tests/privacy_provider_test.php`, `test_get_metadata_declares_table_and_external_ai_location`).
+- The AI analysis of comments replaces the author's name, email address, username and ID number, and any other email address, written inside a comment before it is sent. The rating form now tells students this. (LOCAL_DATACURSO_RATINGS-PRIV-001; tests: `tests/comment_masker_test.php`, `test_identity_of_the_author_is_replaced` and `test_other_email_addresses_are_hidden`).
+- The scheduled recommendations task no longer writes a recommendations entry per user (nothing read it); it only refreshes the shared course dataset and removes entries left by earlier versions.
+
 ## [1.1.3-wp] - 2026-11-11
 
 **Compatibility note:** This version is compatible only with **Moodle Workplace 4.5**.

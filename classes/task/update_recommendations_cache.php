@@ -38,67 +38,16 @@ class update_recommendations_cache extends \core\task\scheduled_task {
     /**
      * Execute the scheduled task.
      *
-     * The plugin is switched on or off per tenant in the Datacurso AI provider. The users of a tenant
-     * that has it off are skipped (no recommendations are cached for them) instead of throwing, so the
-     * task is not retried.
+     * It only drops shared data and computes nothing for anyone, so it runs whatever the state of the plugin
+     * in each tenant: the recommendations themselves are refused where the plugin is disabled.
      */
     public function execute() {
-        global $DB;
-
         mtrace("Updating recommendations cache...");
 
-        $cache = \cache::make('local_datacurso_ratings', 'recommendations');
+        // Recommendations are computed on demand for the user who asks. Nothing is stored per user:
+        // this only drops the shared course dataset, and any per-user entry written by earlier versions.
+        \cache::make('local_datacurso_ratings', 'recommendations')->purge();
 
-        // Clear previous cache.
-        $cache->purge();
-
-        // The plugin state and the fallback ratio are the same for every user of a tenant: get them once per tenant.
-        $enabled = [];
-        $ratios = [];
-
-        // Stream active users (ids only) instead of loading every user record into memory.
-        $users = $DB->get_recordset_select('user', "deleted = 0 AND suspended = 0 AND confirmed = 1", [], 'id ASC', 'id');
-
-        $count = 0;
-        try {
-            foreach ($users as $user) {
-                $userid = (int)$user->id;
-                $tenantid = \local_datacurso_ratings\local\tenancy::get_tenant_id($userid);
-
-                // There is no current user in cron: ask the provider for the tenant of each user.
-                if (!isset($enabled[$tenantid])) {
-                    $enabled[$tenantid] = plugin_settings::is_enabled('local_datacurso_ratings', $tenantid);
-                    if (!$enabled[$tenantid]) {
-                        mtrace(get_string('task_skipped_tenantdisabled', 'local_datacurso_ratings', $tenantid));
-                    }
-                }
-                if (!$enabled[$tenantid]) {
-                    continue;
-                }
-
-                $ratios[$tenantid] ??= \local_datacurso_ratings\recommendations\service::get_global_ratio($tenantid);
-
-                // Get recommendations.
-                $recs = \local_datacurso_ratings\recommendations\service::get_recommendations_for_user(
-                    $userid,
-                    50,
-                    $ratios[$tenantid]
-                );
-
-                // Save to cache.
-                $cachekey = "user_{$userid}";
-                $cache->set($cachekey, $recs);
-
-                $count++;
-                if ($count % 50 === 0) {
-                    mtrace("Processed {$count} users...");
-                }
-            }
-        } finally {
-            // Always release the cursor, even if a user's recommendations throw.
-            $users->close();
-        }
-
-        mtrace("Finished updating cache for {$count} users.");
+        mtrace("Finished updating cache.");
     }
 }
