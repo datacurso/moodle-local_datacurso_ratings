@@ -16,13 +16,16 @@
 
 namespace local_datacurso_ratings\external;
 
-use aiprovider_datacurso\local\plugin_settings;
-use core_external\external_function_parameters;
-use core_external\external_value;
-use core_external\external_single_structure;
-use core_external\external_api;
-use context_module;
 use aiprovider_datacurso\httpclient\ai_services_api;
+use aiprovider_datacurso\local\plugin_settings;
+use context_course;
+use context_module;
+use core_external\external_api;
+use core_external\external_function_parameters;
+use core_external\external_single_structure;
+use core_external\external_value;
+use local_datacurso_ratings\local\comment_masker;
+use local_datacurso_ratings\local\too_many_requests;
 
 /**
  * Web service to get AI analysis for activity comments.
@@ -67,10 +70,29 @@ class get_ai_analysis_comments extends external_api {
         // Get course.
         $course = $DB->get_record('course', ['id' => $cm->course], '*', MUST_EXIST);
 
-        // Collect comments.
-        $records = $DB->get_records('local_datacurso_ratings', [
-            'cmid' => $params['cmid'],
-        ], 'timecreated DESC', 'id, feedback, rating');
+        // Collect comments. The author is read only to hide who is named inside the text: the
+        // payload carries the vote and the masked text, never who wrote it.
+        $records = $DB->get_records_sql(
+            "SELECT r.id, r.feedback, r.rating, u.firstname, u.lastname, u.middlename, u.alternatename,
+                    u.email, u.username, u.idnumber
+               FROM {local_datacurso_ratings} r
+          LEFT JOIN {user} u ON u.id = r.userid
+              WHERE r.cmid = :cmid
+           ORDER BY r.timecreated DESC",
+            ['cmid' => $params['cmid']]
+        );
+
+        // Whoever is enrolled, or commented and has left, may be named in the comment of someone else.
+        $people = array_merge(
+            get_enrolled_users(
+                context_course::instance($course->id),
+                '',
+                0,
+                'u.id, u.firstname, u.lastname, u.middlename, u.alternatename'
+            ),
+            array_values($records)
+        );
+        $names = comment_masker::name_words($people);
 
         $comments = [];
         $likes = 0;
@@ -82,7 +104,7 @@ class get_ai_analysis_comments extends external_api {
             }
             $comments[] = [
                 'rating' => $islike,
-                'feedback' => $r->feedback,
+                'feedback' => comment_masker::mask((string)$r->feedback, $r, $names),
             ];
         }
 
@@ -100,7 +122,7 @@ class get_ai_analysis_comments extends external_api {
 
         // Call AI API.
         $client = static::get_ai_client();
-        $response = $client->request('POST', '/rating/query', $body);
+        $response = too_many_requests::explain(fn() => $client->request('POST', '/rating/query', $body));
 
         // Extract IA reply (assuming API always returns { reply: "...", meta: {...} }).
         $airesponse = '';

@@ -16,13 +16,14 @@
 
 namespace local_datacurso_ratings\external;
 
-use aiprovider_datacurso\local\plugin_settings;
-use core_external\external_function_parameters;
-use core_external\external_value;
-use core_external\external_single_structure;
-use core_external\external_api;
-use context_course;
 use aiprovider_datacurso\httpclient\ai_services_api;
+use aiprovider_datacurso\local\plugin_settings;
+use context_course;
+use core_external\external_api;
+use core_external\external_function_parameters;
+use core_external\external_single_structure;
+use core_external\external_value;
+use local_datacurso_ratings\local\too_many_requests;
 
 /**
  * Web service to get AI analysis for a whole course.
@@ -70,6 +71,7 @@ class get_ai_analysis_course extends external_api {
                   JOIN {modules} m ON m.id = cm.module
                  WHERE cm.course = :courseid";
         $cms = $DB->get_records_sql($sql, ['courseid' => $course->id]);
+        $modinfo = get_fast_modinfo($course);
 
         $activities = [];
         $totalactivities = count($cms);
@@ -107,7 +109,7 @@ class get_ai_analysis_course extends external_api {
                 'like' => $actlikes,
                 'dislike' => $actdislikes,
                 'approvalpercent' => $approvalpercent,
-                'name' => $cm->modname . ' ' . $cm->id,
+                'name' => isset($modinfo->cms[$cm->id]) ? $modinfo->cms[$cm->id]->name : $cm->modname,
             ];
         }
 
@@ -128,7 +130,7 @@ class get_ai_analysis_course extends external_api {
 
         // Call AI API.
         $client = static::get_ai_client();
-        $response = $client->request('POST', 'rating/course', $body);
+        $response = too_many_requests::explain(fn() => $client->request('POST', 'rating/course', $body));
 
         // Extract IA response.
         $airesponse = '';

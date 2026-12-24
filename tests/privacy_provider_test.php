@@ -143,10 +143,43 @@ final class privacy_provider_test extends \core_privacy\tests\provider_testcase 
         $this->assertSame('datacurso_ai', $externals[0]->get_name());
         $this->assertSame('privacy:metadata:datacurso_ai', $externals[0]->get_summary());
         $fields = $externals[0]->get_privacy_fields();
-        foreach (['feedback', 'course', 'activity', 'activity_type', 'approvalpercent', 'userid'] as $field) {
+        $declared = [
+            'feedback', 'rating', 'course', 'activity', 'activity_type', 'approvalpercent', 'totals', 'userid',
+            'site_id', 'site_url', 'lang',
+        ];
+        foreach ($declared as $field) {
             $this->assertArrayHasKey($field, $fields);
             $this->assertSame('privacy:metadata:datacurso_ai:' . $field, $fields[$field]);
         }
+    }
+
+    /**
+     * LOCAL_DATACURSO_RATINGS-PRIV-001: the declaration says what the AI service keeps and how to erase it.
+     *
+     * The service analyses the comments in memory and stores none of them; it only records the consumption of each
+     * request under the pseudonym of the requester, and it has no route to erase that record.
+     */
+    public function test_external_location_declares_what_the_service_keeps(): void {
+        $collection = provider::get_metadata(new collection('local_datacurso_ratings'));
+        $fields = [];
+        foreach ($collection->get_collection() as $item) {
+            if ($item instanceof external_location) {
+                $fields = $item->get_privacy_fields();
+            }
+        }
+
+        $this->assertArrayHasKey('service_retention', $fields);
+        $text = get_string_manager()->get_string($fields['service_retention'], 'local_datacurso_ratings', null, 'en');
+        $this->assertStringContainsString('does not store', $text);
+        $this->assertStringNotContainsString('no route to erase', $text);
+        $this->assertStringContainsString('Erasing and exporting them is requested from Datacurso support', $text);
+        $this->assertStringNotContainsString('Privacy API', $text);
+        // The consumption is in the shop, which is not erased automatically by default.
+        $this->assertStringContainsString('credit ledger of the Datacurso shop', $text);
+        $this->assertStringContainsString('not automatic by default', $text);
+        $this->assertStringNotContainsString('removes the pseudonym', $text);
+        $this->assertStringContainsString('Datacurso support', $text);
+        $this->assertStringContainsString('same for every request', $text);
     }
 
     /**
