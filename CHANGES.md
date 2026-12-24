@@ -6,7 +6,7 @@ All notable changes to this plugin will be documented in this file.
 
 **Compatibility note:** This version is compatible from **Moodle 5.0** to **Moodle 5.3**.
 
-Requires `aiprovider_datacurso` 2.2.0 (2026110900) or later. Brings the changes of 1.1.5 (Moodle 4.5) to Moodle 5.x; what differs is listed under *Changed*.
+Requires `aiprovider_datacurso` 2.5.1 (2026121801) or later, the first one for Moodle 5.x that signs its requests, knows the refusals of the request limit and erases the data the services keep. Brings the changes of 1.1.5 (Moodle 4.5) to Moodle 5.x; what differs is listed under *Changed*.
 
 ### Fixed
 
@@ -15,8 +15,8 @@ Requires `aiprovider_datacurso` 2.2.0 (2026110900) or later. Brings the changes 
 
 ### Changed
 
-- LOCAL_DATACURSO_RATINGS-PRIV-001: the privacy declaration says what the services keep. The rating routes process each request in memory and store no comment; the usage limit counters, the technical records and the credit ledger of the shop are kept under the pseudonym of the user who asks for the analysis, and erasing or exporting them is requested from Datacurso support, because the provider of Moodle 5.x does not do it yet (`privacy_provider_test::test_external_location_declares_what_the_service_keeps`)
-- The refusals of the request limit are explained with the providers of Moodle 5.x that raise them as a plain HTTP error (up to 2.5.0): the three analyses show "You have reached the limit of AI requests, or another request of yours is still running" instead of "HTTP error 429". New string `error_ai_request_limit`, and the note under the buttons no longer promises the time to try again, in every language (`ai_analysis_test::test_each_analysis_explains_a_plain_429`)
+- LOCAL_DATACURSO_RATINGS-PRIV-001: the privacy declaration tells apart what the services keep and how each part is erased, as in 1.1.5: the usage limit counters and the technical records are erased and exported by the AI provider (2.5.1 or later) through the Privacy API; the credit ledger of the Datacurso shop is requested from Datacurso support (`privacy_provider_test::test_external_location_declares_what_the_service_keeps`)
+- A request over the limit that the service answers with a plain HTTP 429, without a reason the AI provider knows, is explained too: the three analyses show "You have reached the limit of AI requests, or another request of yours is still running" instead of "HTTP error 429". New string `error_ai_request_limit`, in every language (`ai_analysis_test::test_each_analysis_explains_a_plain_429`)
 - The AI analysis buttons show the message of the provider when the user already has a request in progress (`error_request_in_progress`), as they do for the request limit. The limit is counted by the Datacurso services, not by Moodle, and the test of the three buttons now checks the refusals of the services (`tests/ai_analysis_test.php`)
 - AI request limit: the three AI analysis buttons (activity comments, course and global) share one request quota per user, which the Datacurso AI Provider enforces and which is on by default with a documented value of 10 requests per user per hour. An unconfigured site is not refused: the default applies and an administrator can change it or turn it off. A short note under each button says that the buttons share one quota, translated in the seven language packs, and the README documents the default. New tests check that, over the limit, each of the three functions fails with the provider message and its retry time without contacting the AI service
 - Privacy declaration completed: vote, totals, site code, site address, language and the pseudonymous requester code sent with the AI analyses, and a statement that comments travel without their author (LOCAL_DATACURSO_RATINGS-PRIV-001; test: `tests/privacy_provider_test.php`, `test_get_metadata_declares_table_and_external_ai_location`).
